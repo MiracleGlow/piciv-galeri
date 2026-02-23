@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title }} - Gallery</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #1f1f1f; } /* Dark mode ala viewer Pixiv */
+    </style>
+</head>
+<body class="text-white">
+    <nav class="sticky top-0 bg-black/80 backdrop-blur-md p-4 flex items-center gap-4 z-10">
+        <a href="/" class="hover:text-blue-400">← Kembali</a>
+        <h1 class="font-bold truncate">{{ title }}</h1>
+    </nav>
+
+    <main class="max-w-4xl mx-auto py-4">
+        <div class="flex flex-col gap-4">
+            {% for img in images %}
+            <div class="w-full flex justify-center">
+                <img src="/images/{{ title }}/{{ img }}" 
+                     class="max-w-full h-auto shadow-2xl" 
+                     loading="lazy"
+                     alt="Part {{ loop.index }}">
+            </div>
+            {% endfor %}
+        </div>
+    </main>
+
+    <footer class="p-8 text-center text-gray-500">
+        Akhir dari karya.
+    </footer>
+</body>
+</html>
