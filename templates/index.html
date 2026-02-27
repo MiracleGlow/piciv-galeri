@@ -1,15 +1,28 @@
 <!DOCTYPE html>
 <html lang="id">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#3b82f6">
+    <meta name="description" content="Galeri PICIV — Jelajahi koleksi karya seni digital.">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" href="/static/icon-192.png">
     <title>Galeri PICIV</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background-color: #f2f4f6; }
-        .work-card:hover img { transform: scale(1.05); }
+        body {
+            background-color: #f2f4f6;
+        }
+
+        .work-card:hover img {
+            transform: scale(1.05);
+        }
     </style>
 </head>
+
 <body class="p-4 md:p-8">
     <header class="mb-8 text-center">
         <h1 class="text-3xl font-bold text-blue-500">My Gallery</h1>
@@ -19,7 +32,8 @@
         {% for work in works %}
         <a href="/work/{{ work.title }}" class="work-card bg-white rounded-lg overflow-hidden shadow-sm transition-all">
             <div class="aspect-square overflow-hidden">
-                <img src="/images/{{ work.title }}/{{ work.cover }}" alt="{{ work.title }}" class="w-full h-full object-cover transition-transform duration-300">
+                <img src="/images/{{ work.title }}/{{ work.cover }}" alt="{{ work.title }}"
+                    class="w-full h-full object-cover transition-transform duration-300">
             </div>
             <div class="p-2">
                 <p class="text-sm font-semibold truncate text-gray-700">{{ work.title }}</p>
@@ -27,5 +41,21 @@
         </a>
         {% endfor %}
     </div>
+
+    <script>
+        // Register Service Worker
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/sw.js', { scope: '/' })
+                    .then(reg => {
+                        console.log('[PWA] Service Worker registered, scope:', reg.scope);
+                        // Check for updates periodically
+                        setInterval(() => reg.update(), 60 * 60 * 1000); // every hour
+                    })
+                    .catch(err => console.error('[PWA] SW registration failed:', err));
+            });
+        }
+    </script>
 </body>
+
 </html>

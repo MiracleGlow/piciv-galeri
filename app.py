@@ -1,10 +1,11 @@
 import os
-from flask import Flask, render_template, send_from_directory, abort
+from flask import Flask, render_template, send_from_directory, abort, make_response
 
 app = Flask(__name__)
 
 # Tentukan path folder karya kamu
 WORKS_DIR = os.path.join(os.getcwd(), 'works')
+STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
 
 def get_allowed_images(folder_path):
     extensions = ('.png', '.jpg', '.jpeg', '.gif', '.webp')
@@ -41,5 +42,26 @@ def work_detail(work_title):
 def serve_image(filename):
     return send_from_directory(WORKS_DIR, filename)
 
+# --- PWA Routes ---
+
+@app.route('/sw.js')
+def service_worker():
+    """Serve Service Worker from root scope so it can control all pages."""
+    response = make_response(send_from_directory(STATIC_DIR, 'sw.js'))
+    response.headers['Content-Type'] = 'application/javascript'
+    response.headers['Service-Worker-Allowed'] = '/'
+    response.headers['Cache-Control'] = 'no-cache'
+    return response
+
+@app.route('/manifest.json')
+def manifest():
+    """Serve PWA manifest from root."""
+    return send_from_directory(STATIC_DIR, 'manifest.json')
+
+@app.route('/offline')
+def offline():
+    """Offline fallback page."""
+    return send_from_directory(STATIC_DIR, 'offline.html')
+
 if __name__ == '__main__':
-    app.run(debug=True, port=5000)
+    app.run(debug=True, host='0.0.0.0', port=5000)
