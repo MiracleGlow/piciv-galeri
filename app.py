@@ -1,5 +1,5 @@
 import os
-from flask import Flask, render_template, send_from_directory, abort, make_response
+from flask import Flask, render_template, send_from_directory, abort, make_response, jsonify
 
 app = Flask(__name__)
 
@@ -41,6 +41,19 @@ def work_detail(work_title):
 @app.route('/images/<path:filename>')
 def serve_image(filename):
     return send_from_directory(WORKS_DIR, filename)
+
+# --- API Routes ---
+
+@app.route('/api/work/<work_title>/images')
+def api_work_images(work_title):
+    """Return JSON list of image URLs for a given work (used by SW for selective caching)."""
+    work_path = os.path.join(WORKS_DIR, work_title)
+    if not os.path.exists(work_path):
+        return jsonify({'error': 'Not found'}), 404
+    
+    images = get_allowed_images(work_path)
+    urls = [f'/images/{work_title}/{img}' for img in images]
+    return jsonify({'title': work_title, 'images': urls})
 
 # --- PWA Routes ---
 

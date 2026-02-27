@@ -17,14 +17,98 @@
             background-color: #1f1f1f;
         }
 
-        /* Dark mode ala viewer Pixiv */
+        /* Like button in nav */
+        .detail-like-btn {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 14px;
+            border-radius: 9999px;
+            border: 1.5px solid rgba(255, 255, 255, 0.2);
+            background: rgba(255, 255, 255, 0.08);
+            color: #d1d5db;
+            cursor: pointer;
+            font-size: 0.85rem;
+            font-weight: 500;
+            transition: all 0.25s ease;
+            backdrop-filter: blur(4px);
+        }
+
+        .detail-like-btn:hover {
+            border-color: rgba(239, 68, 68, 0.4);
+            background: rgba(239, 68, 68, 0.1);
+        }
+
+        .detail-like-btn svg {
+            width: 18px;
+            height: 18px;
+            transition: all 0.2s ease;
+        }
+
+        .detail-like-btn .heart-outline {
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 2;
+        }
+
+        .detail-like-btn .heart-filled {
+            fill: #ef4444;
+            stroke: #ef4444;
+            stroke-width: 2;
+            display: none;
+        }
+
+        .detail-like-btn.liked {
+            border-color: rgba(239, 68, 68, 0.5);
+            background: rgba(239, 68, 68, 0.15);
+            color: #fca5a5;
+        }
+
+        .detail-like-btn.liked .heart-outline {
+            display: none;
+        }
+
+        .detail-like-btn.liked .heart-filled {
+            display: block;
+        }
+
+        @keyframes heartPop {
+            0% {
+                transform: scale(1);
+            }
+
+            30% {
+                transform: scale(1.35);
+            }
+
+            60% {
+                transform: scale(0.9);
+            }
+
+            100% {
+                transform: scale(1);
+            }
+        }
+
+        .detail-like-btn.pop svg {
+            animation: heartPop 0.4s ease;
+        }
     </style>
 </head>
 
 <body class="text-white">
     <nav class="sticky top-0 bg-black/80 backdrop-blur-md p-4 flex items-center gap-4 z-10">
-        <a href="/" class="hover:text-blue-400">← Kembali</a>
-        <h1 class="font-bold truncate">{{ title }}</h1>
+        <a href="/" class="hover:text-blue-400 shrink-0">← Kembali</a>
+        <h1 class="font-bold truncate flex-1">{{ title }}</h1>
+        <button class="detail-like-btn" id="likeBtn" onclick="toggleDetailLike()">
+            <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path class="heart-outline"
+                    d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                <path class="heart-filled"
+                    d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+            </svg>
+            <span id="likeText">Suka</span>
+        </button>
     </nav>
 
     <main class="max-w-4xl mx-auto py-4">
@@ -43,11 +127,70 @@
     </footer>
 
     <script>
-        // Register Service Worker
+        const STORAGE_KEY = 'piciv_likes';
+        const WORK_TITLE = '{{ title }}';
+
+        function getLikes() {
+            try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
+            catch { return []; }
+        }
+
+        function saveLikes(likes) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(likes));
+        }
+
+        function sendSWMessage(message) {
+            if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+                navigator.serviceWorker.controller.postMessage(message);
+            }
+        }
+
+        function updateDetailBtn() {
+            const btn = document.getElementById('likeBtn');
+            const text = document.getElementById('likeText');
+            const liked = getLikes().includes(WORK_TITLE);
+
+            btn.classList.toggle('liked', liked);
+            text.textContent = liked ? 'Disukai' : 'Suka';
+        }
+
+        function toggleDetailLike() {
+            const btn = document.getElementById('likeBtn');
+            let likes = getLikes();
+
+            if (likes.includes(WORK_TITLE)) {
+                likes = likes.filter(t => t !== WORK_TITLE);
+                sendSWMessage({ type: 'UNCACHE_WORK', title: WORK_TITLE });
+            } else {
+                likes.push(WORK_TITLE);
+                sendSWMessage({ type: 'CACHE_WORK', title: WORK_TITLE });
+            }
+
+            // Pop animation
+            btn.classList.remove('pop');
+            void btn.offsetWidth;
+            btn.classList.add('pop');
+
+            saveLikes(likes);
+            updateDetailBtn();
+        }
+
+        // Init
+        updateDetailBtn();
+
+        // Register SW & sync likes
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register('/sw.js', { scope: '/' })
-                    .then(reg => console.log('[PWA] Service Worker registered, scope:', reg.scope))
+                    .then(reg => {
+                        console.log('[PWA] Service Worker registered, scope:', reg.scope);
+                        if (navigator.serviceWorker.controller) {
+                            sendSWMessage({ type: 'SYNC_LIKES', likes: getLikes() });
+                        }
+                        navigator.serviceWorker.addEventListener('controllerchange', () => {
+                            sendSWMessage({ type: 'SYNC_LIKES', likes: getLikes() });
+                        });
+                    })
                     .catch(err => console.error('[PWA] SW registration failed:', err));
             });
         }

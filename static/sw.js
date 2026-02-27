@@ -1,11 +1,12 @@
 // =============================================
-// Service Worker — Galeri PICIV (Smart Cache)
+// Service Worker — Galeri PICIV (Selective Cache)
+// Hanya cache gambar dari karya yang disukai!
 // =============================================
 
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v2';
 const STATIC_CACHE = `piciv-static-${CACHE_VERSION}`;
 const DYNAMIC_CACHE = `piciv-dynamic-${CACHE_VERSION}`;
-const IMAGE_CACHE = `piciv-images-${CACHE_VERSION}`;
+const LIKED_CACHE = `piciv-liked-${CACHE_VERSION}`;
 
 // Assets to pre-cache on install
 const PRE_CACHE_ASSETS = [
@@ -16,9 +17,10 @@ const PRE_CACHE_ASSETS = [
     '/static/icon-512.png'
 ];
 
-// Max items in dynamic caches to prevent unlimited growth
-const IMAGE_CACHE_LIMIT = 100;
-const DYNAMIC_CACHE_LIMIT = 50;
+const DYNAMIC_CACHE_LIMIT = 30;
+
+// Set of liked work titles (synced from page via postMessage)
+let likedWorks = new Set();
 
 // ---- Helpers ----
 
@@ -26,7 +28,6 @@ function trimCache(cacheName, maxItems) {
     caches.open(cacheName).then(cache => {
         cache.keys().then(keys => {
             if (keys.length > maxItems) {
-                // Delete oldest entries (FIFO)
                 cache.delete(keys[0]).then(() => trimCache(cacheName, maxItems));
             }
         });
@@ -34,15 +35,25 @@ function trimCache(cacheName, maxItems) {
 }
 
 function isImageRequest(url) {
-    return url.pathname.startsWith('/images/') ||
-           /\.(png|jpg|jpeg|gif|webp|svg|ico)(\?.*)?$/i.test(url.pathname);
+    return url.pathname.startsWith('/images/');
+}
+
+function isLikedImage(url) {
+    // URL pattern: /images/<work_title>/filename.ext
+    const parts = url.pathname.split('/');
+    // parts = ['', 'images', 'work_title', 'filename']
+    if (parts.length >= 3) {
+        const workTitle = decodeURIComponent(parts[2]);
+        return likedWorks.has(workTitle);
+    }
+    return false;
 }
 
 function isNavigationOrPage(request, url) {
     return request.mode === 'navigate' ||
-           request.headers.get('accept')?.includes('text/html') ||
-           url.pathname === '/' ||
-           url.pathname.startsWith('/work/');
+        request.headers.get('accept')?.includes('text/html') ||
+        url.pathname === '/' ||
+        url.pathname.startsWith('/work/');
 }
 
 function isCDNRequest(url) {
@@ -52,7 +63,7 @@ function isCDNRequest(url) {
 // ---- Install ----
 
 self.addEventListener('install', event => {
-    console.log('[SW] Installing...');
+    console.log('[SW] Installing v2 (selective cache)...');
     event.waitUntil(
         caches.open(STATIC_CACHE)
             .then(cache => {
@@ -72,11 +83,10 @@ self.addEventListener('activate', event => {
             return Promise.all(
                 cacheNames
                     .filter(name => {
-                        // Delete old version caches
                         return name.startsWith('piciv-') &&
-                               name !== STATIC_CACHE &&
-                               name !== DYNAMIC_CACHE &&
-                               name !== IMAGE_CACHE;
+                            name !== STATIC_CACHE &&
+                            name !== DYNAMIC_CACHE &&
+                            name !== LIKED_CACHE;
                     })
                     .map(name => {
                         console.log('[SW] Deleting old cache:', name);
@@ -87,72 +97,142 @@ self.addEventListener('activate', event => {
     );
 });
 
+// ---- Message Handler (from page) ----
+
+self.addEventListener('message', event => {
+    const { type, title, likes } = event.data;
+
+    switch (type) {
+        case 'CACHE_WORK':
+            // User liked a work → cache all its images
+            console.log('[SW] Caching images for liked work:', title);
+            likedWorks.add(title);
+            cacheWorkImages(title);
+            break;
+
+        case 'UNCACHE_WORK':
+            // User unliked a work → remove its images from cache
+            console.log('[SW] Removing cached images for:', title);
+            likedWorks.delete(title);
+            uncacheWorkImages(title);
+            break;
+
+        case 'SYNC_LIKES':
+            // Full sync of likes list (e.g. on page load)
+            console.log('[SW] Syncing likes:', likes);
+            likedWorks = new Set(likes || []);
+            break;
+    }
+});
+
+async function cacheWorkImages(title) {
+    try {
+        const response = await fetch(`/api/work/${encodeURIComponent(title)}/images`);
+        if (!response.ok) return;
+
+        const data = await response.json();
+        const cache = await caches.open(LIKED_CACHE);
+
+        const promises = data.images.map(url => {
+            return fetch(url).then(res => {
+                if (res.ok) cache.put(url, res);
+            }).catch(() => { /* ignore individual failures */ });
+        });
+
+        await Promise.all(promises);
+        console.log(`[SW] Cached ${data.images.length} images for "${title}"`);
+    } catch (err) {
+        console.error('[SW] Failed to cache work images:', err);
+    }
+}
+
+async function uncacheWorkImages(title) {
+    try {
+        const cache = await caches.open(LIKED_CACHE);
+        const keys = await cache.keys();
+        const prefix = `/images/${title}/`;
+
+        let deleted = 0;
+        for (const request of keys) {
+            const url = new URL(request.url);
+            if (decodeURIComponent(url.pathname).startsWith(prefix)) {
+                await cache.delete(request);
+                deleted++;
+            }
+        }
+        console.log(`[SW] Removed ${deleted} cached images for "${title}"`);
+    } catch (err) {
+        console.error('[SW] Failed to uncache work images:', err);
+    }
+}
+
 // ---- Fetch ----
 
 self.addEventListener('fetch', event => {
     const url = new URL(event.request.url);
 
-    // Only handle GET requests
     if (event.request.method !== 'GET') return;
 
-    // --- Strategy 1: Cache First for Images ---
+    // --- Images: only cache if liked ---
     if (isImageRequest(url)) {
-        event.respondWith(cacheFirst(event.request, IMAGE_CACHE, IMAGE_CACHE_LIMIT));
+        if (isLikedImage(url)) {
+            // Liked image → Cache First
+            event.respondWith(cacheFirstLiked(event.request));
+        } else {
+            // Not liked → Network Only (no caching, hemat penyimpanan)
+            event.respondWith(networkOnly(event.request));
+        }
         return;
     }
 
-    // --- Strategy 2: Cache First for CDN (Tailwind etc.) ---
+    // --- CDN (Tailwind etc.) → Stale While Revalidate ---
     if (isCDNRequest(url)) {
-        event.respondWith(cacheFirst(event.request, STATIC_CACHE));
+        event.respondWith(staleWhileRevalidate(event.request, STATIC_CACHE));
         return;
     }
 
-    // --- Strategy 3: Network First for HTML pages ---
+    // --- HTML pages → Network First ---
     if (isNavigationOrPage(event.request, url)) {
         event.respondWith(networkFirst(event.request));
         return;
     }
 
-    // --- Strategy 4: Stale While Revalidate for other static assets ---
-    event.respondWith(staleWhileRevalidate(event.request));
+    // --- Other static assets → Stale While Revalidate ---
+    event.respondWith(staleWhileRevalidate(event.request, STATIC_CACHE));
 });
 
 // ---- Caching Strategies ----
 
-/**
- * Cache First: Try cache, fallback to network, then store in cache.
- * Best for: images and CDN assets that rarely change.
- */
-async function cacheFirst(request, cacheName, limit) {
+async function cacheFirstLiked(request) {
     const cached = await caches.match(request);
-    if (cached) {
-        return cached;
-    }
+    if (cached) return cached;
 
     try {
         const response = await fetch(request);
         if (response.ok) {
-            const cache = await caches.open(cacheName);
+            const cache = await caches.open(LIKED_CACHE);
             cache.put(request, response.clone());
-            if (limit) trimCache(cacheName, limit);
         }
         return response;
     } catch (err) {
-        // If image fails, return a transparent pixel
-        if (isImageRequest(new URL(request.url))) {
-            return new Response(
-                '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>',
-                { headers: { 'Content-Type': 'image/svg+xml' } }
-            );
-        }
-        return new Response('Offline', { status: 503 });
+        return new Response(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>',
+            { headers: { 'Content-Type': 'image/svg+xml' } }
+        );
     }
 }
 
-/**
- * Network First: Try network, fallback to cache, then offline page.
- * Best for: HTML pages that may update frequently.
- */
+async function networkOnly(request) {
+    try {
+        return await fetch(request);
+    } catch (err) {
+        return new Response(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>',
+            { headers: { 'Content-Type': 'image/svg+xml' } }
+        );
+    }
+}
+
 async function networkFirst(request) {
     try {
         const response = await fetch(request);
@@ -166,7 +246,6 @@ async function networkFirst(request) {
         const cached = await caches.match(request);
         if (cached) return cached;
 
-        // Fallback to offline page
         const offlinePage = await caches.match('/offline');
         if (offlinePage) return offlinePage;
 
@@ -177,12 +256,8 @@ async function networkFirst(request) {
     }
 }
 
-/**
- * Stale While Revalidate: Return cache immediately, update in background.
- * Best for: CSS, JS, fonts — fast load with eventual freshness.
- */
-async function staleWhileRevalidate(request) {
-    const cache = await caches.open(STATIC_CACHE);
+async function staleWhileRevalidate(request, cacheName) {
+    const cache = await caches.open(cacheName);
     const cached = await cache.match(request);
 
     const fetchPromise = fetch(request).then(response => {

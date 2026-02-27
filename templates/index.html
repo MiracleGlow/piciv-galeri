@@ -20,37 +20,300 @@
         .work-card:hover img {
             transform: scale(1.05);
         }
+
+        /* Like button */
+        .like-btn {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: rgba(0, 0, 0, 0.45);
+            backdrop-filter: blur(4px);
+            border: none;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+            z-index: 5;
+        }
+
+        .like-btn:hover {
+            background: rgba(0, 0, 0, 0.65);
+            transform: scale(1.1);
+        }
+
+        .like-btn svg {
+            width: 20px;
+            height: 20px;
+            transition: all 0.2s ease;
+        }
+
+        .like-btn .heart-outline {
+            fill: none;
+            stroke: white;
+            stroke-width: 2;
+        }
+
+        .like-btn .heart-filled {
+            fill: #ef4444;
+            stroke: #ef4444;
+            stroke-width: 2;
+            display: none;
+        }
+
+        .like-btn.liked .heart-outline {
+            display: none;
+        }
+
+        .like-btn.liked .heart-filled {
+            display: block;
+        }
+
+        .like-btn.liked {
+            background: rgba(239, 68, 68, 0.2);
+        }
+
+        /* Pop animation on like */
+        @keyframes heartPop {
+            0% {
+                transform: scale(1);
+            }
+
+            30% {
+                transform: scale(1.4);
+            }
+
+            60% {
+                transform: scale(0.9);
+            }
+
+            100% {
+                transform: scale(1);
+            }
+        }
+
+        .like-btn.pop svg {
+            animation: heartPop 0.4s ease;
+        }
+
+        /* Tab styles */
+        .tab-btn {
+            padding: 8px 20px;
+            border-radius: 9999px;
+            font-weight: 600;
+            font-size: 0.875rem;
+            transition: all 0.2s ease;
+            border: 2px solid transparent;
+            cursor: pointer;
+            background: transparent;
+            color: #6b7280;
+        }
+
+        .tab-btn:hover {
+            color: #3b82f6;
+        }
+
+        .tab-btn.active {
+            background: #3b82f6;
+            color: white;
+            border-color: #3b82f6;
+        }
+
+        /* Empty state */
+        .empty-state {
+            display: none;
+            text-align: center;
+            padding: 60px 20px;
+            color: #9ca3af;
+        }
+
+        .empty-state svg {
+            width: 64px;
+            height: 64px;
+            margin: 0 auto 16px;
+            stroke: #d1d5db;
+            fill: none;
+            stroke-width: 1.5;
+        }
     </style>
 </head>
 
 <body class="p-4 md:p-8">
-    <header class="mb-8 text-center">
-        <h1 class="text-3xl font-bold text-blue-500">My Gallery</h1>
+    <header class="mb-6 text-center">
+        <h1 class="text-3xl font-bold text-blue-500 mb-4">My Gallery</h1>
+        <div class="flex justify-center gap-2">
+            <button class="tab-btn active" id="tab-all" onclick="switchTab('all')">Semua</button>
+            <button class="tab-btn" id="tab-liked" onclick="switchTab('liked')">
+                <span>❤ Suka</span>
+                <span id="like-count" class="ml-1 text-xs opacity-75"></span>
+            </button>
+        </div>
     </header>
 
-    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+    <div id="gallery-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
         {% for work in works %}
-        <a href="/work/{{ work.title }}" class="work-card bg-white rounded-lg overflow-hidden shadow-sm transition-all">
-            <div class="aspect-square overflow-hidden">
-                <img src="/images/{{ work.title }}/{{ work.cover }}" alt="{{ work.title }}"
-                    class="w-full h-full object-cover transition-transform duration-300">
-            </div>
-            <div class="p-2">
-                <p class="text-sm font-semibold truncate text-gray-700">{{ work.title }}</p>
-            </div>
-        </a>
+        <div class="work-card-wrapper relative" data-title="{{ work.title }}">
+            <a href="/work/{{ work.title }}"
+                class="work-card bg-white rounded-lg overflow-hidden shadow-sm transition-all block">
+                <div class="aspect-square overflow-hidden relative">
+                    <img src="/images/{{ work.title }}/{{ work.cover }}" alt="{{ work.title }}"
+                        class="w-full h-full object-cover transition-transform duration-300">
+                </div>
+                <div class="p-2">
+                    <p class="text-sm font-semibold truncate text-gray-700">{{ work.title }}</p>
+                </div>
+            </a>
+            <button class="like-btn" onclick="toggleLike(event, '{{ work.title }}')" title="Suka">
+                <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <path class="heart-outline"
+                        d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                    <path class="heart-filled"
+                        d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                </svg>
+            </button>
+        </div>
         {% endfor %}
     </div>
 
+    <div class="empty-state" id="empty-state">
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path
+                d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+        </svg>
+        <p class="text-lg font-semibold mb-1">Belum ada karya yang disukai</p>
+        <p class="text-sm">Ketuk ikon hati pada karya untuk menambahkannya ke sini.</p>
+    </div>
+
     <script>
-        // Register Service Worker
+        // ---- Likes Manager ----
+        const STORAGE_KEY = 'piciv_likes';
+
+        function getLikes() {
+            try {
+                return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+            } catch { return []; }
+        }
+
+        function saveLikes(likes) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(likes));
+        }
+
+        function isLiked(title) {
+            return getLikes().includes(title);
+        }
+
+        function toggleLike(event, title) {
+            event.preventDefault();
+            event.stopPropagation();
+
+            const btn = event.currentTarget;
+            let likes = getLikes();
+
+            if (likes.includes(title)) {
+                // Unlike
+                likes = likes.filter(t => t !== title);
+                btn.classList.remove('liked');
+                sendSWMessage({ type: 'UNCACHE_WORK', title });
+            } else {
+                // Like
+                likes.push(title);
+                btn.classList.add('liked');
+                sendSWMessage({ type: 'CACHE_WORK', title });
+            }
+
+            // Pop animation
+            btn.classList.remove('pop');
+            void btn.offsetWidth; // force reflow
+            btn.classList.add('pop');
+
+            saveLikes(likes);
+            updateLikeCount();
+
+            // If on liked tab, re-filter
+            if (currentTab === 'liked') {
+                filterCards('liked');
+            }
+        }
+
+        // ---- Tab System ----
+        let currentTab = 'all';
+
+        function switchTab(tab) {
+            currentTab = tab;
+            document.getElementById('tab-all').classList.toggle('active', tab === 'all');
+            document.getElementById('tab-liked').classList.toggle('active', tab === 'liked');
+            filterCards(tab);
+        }
+
+        function filterCards(tab) {
+            const cards = document.querySelectorAll('.work-card-wrapper');
+            const likes = getLikes();
+            let anyVisible = false;
+
+            cards.forEach(card => {
+                const title = card.dataset.title;
+                if (tab === 'all' || likes.includes(title)) {
+                    card.style.display = '';
+                    anyVisible = true;
+                } else {
+                    card.style.display = 'none';
+                }
+            });
+
+            // Show empty state if on liked tab and nothing liked
+            const emptyState = document.getElementById('empty-state');
+            emptyState.style.display = (tab === 'liked' && !anyVisible) ? 'block' : 'none';
+        }
+
+        function updateLikeCount() {
+            const count = getLikes().length;
+            const el = document.getElementById('like-count');
+            el.textContent = count > 0 ? `(${count})` : '';
+        }
+
+        // ---- Service Worker Communication ----
+        function sendSWMessage(message) {
+            if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+                navigator.serviceWorker.controller.postMessage(message);
+            }
+        }
+
+        function syncLikesToSW() {
+            sendSWMessage({ type: 'SYNC_LIKES', likes: getLikes() });
+        }
+
+        // ---- Init ----
+        function initLikes() {
+            const likes = getLikes();
+            document.querySelectorAll('.like-btn').forEach(btn => {
+                const wrapper = btn.closest('.work-card-wrapper');
+                if (wrapper && likes.includes(wrapper.dataset.title)) {
+                    btn.classList.add('liked');
+                }
+            });
+            updateLikeCount();
+        }
+
+        // Run on page load
+        initLikes();
+
+        // Register Service Worker & sync likes
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register('/sw.js', { scope: '/' })
                     .then(reg => {
                         console.log('[PWA] Service Worker registered, scope:', reg.scope);
-                        // Check for updates periodically
-                        setInterval(() => reg.update(), 60 * 60 * 1000); // every hour
+                        // Sync likes after SW is ready
+                        if (navigator.serviceWorker.controller) {
+                            syncLikesToSW();
+                        }
+                        navigator.serviceWorker.addEventListener('controllerchange', () => {
+                            syncLikesToSW();
+                        });
+                        setInterval(() => reg.update(), 60 * 60 * 1000);
                     })
                     .catch(err => console.error('[PWA] SW registration failed:', err));
             });
